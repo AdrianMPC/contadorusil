@@ -115,7 +115,8 @@ textarea{width:100%;min-height:130px;resize:vertical;font:13px/1.45 'Geist Mono'
 <style>
 .det{padding:18px}
 .dh{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:start}
-.cn{font-size:clamp(19px,2vw,23px);font-weight:600;line-height:1.2;width:100%;border-color:transparent;background:transparent;padding:6px 8px;margin-left:-8px}
+.det{--ind:20px}
+.cn{font:600 clamp(19px,2vw,23px)/1.2 Geist,system-ui,sans-serif;width:100%;min-height:0;resize:none;field-sizing:content;overflow:hidden;border-color:transparent;background:transparent;padding:6px 8px;margin-left:-8px}
 .cn:hover{border-color:var(--ln)}
 .fin{text-align:center;background:var(--navy);color:#fff;border-radius:12px;padding:8px 18px 10px;min-width:104px}
 .fin b{display:block;font:500 46px/1 'Geist Mono',monospace}.fin span{font-size:12px;opacity:.8}
@@ -147,6 +148,7 @@ tr.drop td.n,tr.drop input.g{text-decoration:line-through;opacity:.5}
 .empty{padding:40px 20px;text-align:center;color:var(--mut)}
 @media(max-width:1180px){.edit thead{display:none}.edit tr{display:grid;grid-template-columns:1fr auto auto;border-bottom:1px solid var(--ln);padding:6px 0}.edit td{border:0}.edit td.n,.edit td.ac{grid-column:1/-1;text-align:left}.edit .ac{display:block}.edit tr.tot{display:none}}
 @media(max-width:600px){.dh{grid-template-columns:1fr}.fin{justify-self:start}
+ .det{padding:14px;--ind:12px}.tools{display:grid;grid-template-columns:1fr 1fr}.tools .dang{margin-left:0}
  table{font-size:14px}td,thead th{padding:6px}td input.g,td input.w{width:62px}
  .ac{display:block}.edit tr{display:grid;grid-template-columns:1fr auto auto}.edit thead{display:none}.edit td{border:0}.edit tr{border-bottom:1px solid var(--ln);padding:6px 0}.edit td.n,.edit td.ac{grid-column:1/-1;text-align:left}}
 </style>
@@ -307,14 +309,14 @@ function renderList(){
 function renderDet(){
  const c=cur();
  if(!c){$('det').innerHTML='<div class="empty">Pega las notas de un curso desde el portal o añade uno con una plantilla.</div>';return}
- const rows=c.rows.map((r,i)=>{const p=isPar(c,i),pad=r.lv*20;
-  const name=EDIT?`<input class="nm" value="${esc(r.n)}" data-f="n" aria-label="Nombre" style="margin-left:${pad}px;width:calc(100% - ${pad}px)">`:`<span style="padding-left:${pad}px;display:inline-block">${esc(r.n)}</span>`;
-  const dl=p&&dropRow(c,i)?`<br><label class="dl" style="margin-left:${pad}px"><input type="checkbox" data-f="drop" ${r.drop?'checked':''}> No considerar la nota más baja</label>`:'';
+ const rows=c.rows.map((r,i)=>{const p=isPar(c,i),pad=`calc(var(--ind) * ${r.lv})`;
+  const name=EDIT?`<input class="nm" value="${esc(r.n)}" data-f="n" aria-label="Nombre" style="margin-left:${pad};width:calc(100% - ${pad})">`:`<span style="padding-left:${pad};display:inline-block">${esc(r.n)}</span>`;
+  const dl=p&&dropRow(c,i)?`<br><label class="dl" style="margin-left:${pad}"><input type="checkbox" data-f="drop" ${r.drop?'checked':''}> No considerar la nota más baja</label>`:'';
   const w=EDIT?`<input class="w" value="${esc(r.w)}" data-f="w" inputmode="decimal" placeholder="auto" aria-label="Peso %"> <span class="au" data-au></span>`:`<span data-wv></span>`;
   const g=p?'<span class="cv" data-cv></span>':`<input class="g" type="number" min="0" max="20" data-f="g" value="${esc(r.g)}" aria-label="Nota de ${esc(r.n)}">`;
   const ac=EDIT?`<td class="ac"><button data-a="out" title="Subir un nivel">◂ Nivel</button><button data-a="in" title="Meter dentro de la fila de arriba">Nivel ▸</button><button data-a="add">+ Fila</button><button data-a="del">Borrar</button></td>`:'';
   return `<tr data-i="${i}" class="${p?'par':''}"><td class="n">${name}${dl}</td><td class="r">${w}</td><td class="r">${g}</td>${ac}</tr>`}).join('');
- $('det').innerHTML=`<div class="dh"><div><input class="cn" value="${esc(c.name)}" data-c="name" aria-label="Nombre del curso"><p class="st" data-st></p></div>
+ $('det').innerHTML=`<div class="dh"><div><textarea class="cn" rows="2" data-c="name" aria-label="Nombre del curso">${esc(c.name)}</textarea><p class="st" data-st></p></div>
   <div class="fin"><span>Nota del curso</span><b data-final>–</b></div></div>
   <div class="tools"><label>Créditos <input type="number" min="0" step="1" value="${esc(c.credits)}" data-c="credits" style="width:80px"></label>
    <button class="tg" data-a="edit" aria-pressed="${EDIT}">${EDIT?'Listo':'Editar estructura'}</button>
@@ -371,6 +373,7 @@ function onInput(e){
  refresh();
 }
 $('list').addEventListener('input',onInput);$('det').addEventListener('input',onInput);
+$('det').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('.cn')){e.preventDefault();e.target.blur()}});
 $('list').addEventListener('click',e=>{const b=e.target.closest('.pick');if(!b)return;S.sel=b.closest('.it').dataset.id;EDIT=false;render();
  if(innerWidth<880)$('det').scrollIntoView({behavior:'smooth'})});
 $('det').addEventListener('click',e=>{
