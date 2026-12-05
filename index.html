@@ -115,8 +115,7 @@ textarea{width:100%;min-height:130px;resize:vertical;font:13px/1.45 'Geist Mono'
 <style>
 .det{padding:18px}
 .dh{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:start}
-.det{--ind:20px}
-.cn{font:600 clamp(19px,2vw,23px)/1.2 Geist,system-ui,sans-serif;width:100%;min-height:0;resize:none;field-sizing:content;overflow:hidden;border-color:transparent;background:transparent;padding:6px 8px;margin-left:-8px}
+.cn{font-size:clamp(19px,2vw,23px);font-weight:600;line-height:1.2;width:100%;border-color:transparent;background:transparent;padding:6px 8px;margin-left:-8px}
 .cn:hover{border-color:var(--ln)}
 .fin{text-align:center;background:var(--navy);color:#fff;border-radius:12px;padding:8px 18px 10px;min-width:104px}
 .fin b{display:block;font:500 46px/1 'Geist Mono',monospace}.fin span{font-size:12px;opacity:.8}
@@ -148,7 +147,6 @@ tr.drop td.n,tr.drop input.g{text-decoration:line-through;opacity:.5}
 .empty{padding:40px 20px;text-align:center;color:var(--mut)}
 @media(max-width:1180px){.edit thead{display:none}.edit tr{display:grid;grid-template-columns:1fr auto auto;border-bottom:1px solid var(--ln);padding:6px 0}.edit td{border:0}.edit td.n,.edit td.ac{grid-column:1/-1;text-align:left}.edit .ac{display:block}.edit tr.tot{display:none}}
 @media(max-width:600px){.dh{grid-template-columns:1fr}.fin{justify-self:start}
- .det{padding:14px;--ind:12px}.tools{display:grid;grid-template-columns:1fr 1fr}.tools .dang{margin-left:0}
  table{font-size:14px}td,thead th{padding:6px}td input.g,td input.w{width:62px}
  .ac{display:block}.edit tr{display:grid;grid-template-columns:1fr auto auto}.edit thead{display:none}.edit td{border:0}.edit tr{border-bottom:1px solid var(--ln);padding:6px 0}.edit td.n,.edit td.ac{grid-column:1/-1;text-align:left}}
 </style>
@@ -211,29 +209,55 @@ const save=()=>{try{localStorage.setItem('ponderado-v1',JSON.stringify(S))}catch
 
 /* ---------- parsing ---------- */
 function parseLine(line){
- let n,g,w;
+ let n,g,w,alt=null;
  if(line.includes('\t')){const c=line.split('\t');if(c.length<3)return null;n=c[0].trim();g=c[1].trim();w=c[2].trim();
   if(!/^(-|NSP|\d+([.,]\d+)?|)$/i.test(g)||!/^(\d+([.,]\d+)?\s*%|%|-|)$/.test(w))return null;}
  else{const t=line.trim();let m=t.match(/^(.+)\s+(-|NSP|\d{1,2}[.,]\d{1,2})\s+(\d{1,3}(?:[.,]\d+)?\s*%|%)(?:\s+.*)?$/i);
-  if(m)[,n,g,w]=m;else{m=t.match(/^(.+?)\s+(\d{1,3}(?:[.,]\d+)?\s*%)(?:\s+.*)?$/);if(!m)return null;[,n,w]=m;g=''}n=n.trim();}
+  if(m)[,n,g,w]=m;else{m=t.match(/^(.+?)\s+(%|\d{1,3}(?:[.,]\d+)?\s*%)(?:\s+.*)?$/);if(!m)return null;[,n,w]=m;g='';
+   if(w!=='%'){const q=w.replace('%','').trim();alt={n:(n.trim()+' '+q),w:''}}}n=n.trim();}
  if(!n||/^(tipo de nota|promedio)$/i.test(n))return null;
- return {n,g:g==='-'||g===''?'':/^nsp$/i.test(g)?0:num(g),w:num(w.replace('%','').trim())};
+ const o={n,g:g==='-'||g===''?'':/^nsp$/i.test(g)?0:num(g),w:num(w.replace('%','').trim())};if(alt)o.alt=alt;return o;
 }
 function inferLevels(rows){
- const N=rows.length,lev=new Array(N).fill(0);let steps=0;
- const ok=(s,b)=>b===0?Math.abs(s-100)<0.6:s===0;
- function* grp(i,lv,s,b,c){
-  if(++steps>300000)return;
-  if(i<N){const w=rows[i].w,ns=s+(w===''?0:w),nb=b+(w===''?1:0);
-   if(ns<=100.5&&!(ns>0&&nb>0)){
-    const ord=rows[i].g===''?['P','L']:['L','P'];
-    for(const o of ord){lev[i]=lv;
-     if(o==='L')yield* grp(i+1,lv,ns,nb,c+1);
-     else for(const j of grp(i+1,lv+1,0,0,0))yield* grp(j,lv,ns,nb,c+1);}}}
-  if(c>0&&ok(s,b))yield i;
+ const N=rows.length;
+ const base=t=>String(t).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[\s.]*\d+\s*$/,'').trim();
+ const B=rows.map(r=>base(r.n)),num_=rows.map(r=>/\d\s*$/.test(r.n));
+ const grp_=rows.map(r=>/^(prom|promedio|evaluaci[oó]n permanente|evaluaci[oó]n continua)/i.test(r.n.trim()));
+ const fin_=rows.map(r=>/(evaluaci[oó]n|examen)\s+final/i.test(r.n));
+ const hasG=rows.map(r=>typeof r.g==='number');
+ const VAR=rows.map(r=>r.alt?[{w:r.w,p:0},{w:r.alt.w,p:0.5}]:[{w:r.w,p:0}]);
+ const leafPen=i=>grp_[i]?6:0;
+ const parPen=i=>1+(num_[i]?5:0)+(hasG[i]?3:0)+(fin_[i]?6:0);
+ const TM=new Map(),FM=new Map();
+ const valid=(s,bl)=>bl?s===0:Math.abs(s-100)<0.6;
+ function subtree(i){
+  if(TM.has(i))return TM.get(i);const m=new Map();TM.set(i,m);
+  m.set(i+1,{sc:leafPen(i),par:false});
+  if(i+1<N){for(const [e,v] of F(i,i+1,0,0,0)){const sc=v.sc+parPen(i);const o=m.get(e);if(!o||sc<o.sc)m.set(e,{sc,par:true})}}
+  return m;
  }
- for(const j of grp(0,0,0,0,0))if(j===N)return lev;
- return null;
+ function F(p,i,s,bl,cnt){
+  const key=p+'|'+i+'|'+s+'|'+bl+'|'+cnt;if(FM.has(key))return FM.get(key);
+  const m=new Map();FM.set(key,m);
+  if(cnt>0&&valid(s,bl))m.set(i,{sc:(cnt===1&&bl)?10:0,e:-1});
+  if(i<N){
+   const kp=(p>=0&&B[i]===B[p]?8:0)+(p>=0&&fin_[i]?6:0),nc=Math.min(cnt+1,2);
+   VAR[i].forEach((vr,vi)=>{const w=vr.w,ns=Math.round((s+(w===''?0:w))*100)/100,nb=bl||w===''?1:0;
+    if(ns>100.5||(ns>0&&nb))return;
+    for(const [e,t] of subtree(i)){
+     for(const [end,u] of F(p,e,ns,nb,nc)){const sc=t.sc+kp+vr.p+u.sc;const o=m.get(end);
+      if(!o||sc<o.sc)m.set(end,{sc,e,ns,nb,nc,vi})}}});
+  }
+  return m;
+ }
+ const root=F(-1,0,0,0,0).get(N);if(!root)return null;
+ const lev=new Array(N).fill(0),vsel=new Array(N).fill(0);
+ function walkF(p,i,s,bl,cnt,end,lv){
+  while(true){const v=F(p,i,s,bl,cnt).get(end);if(!v||v.e<0)return;
+   lev[i]=lv;vsel[i]=v.vi;const t=subtree(i).get(v.e);if(t.par)walkF(i,i+1,0,0,0,v.e,lv+1);
+   i=v.e;s=v.ns;bl=v.nb;cnt=v.nc;}
+ }
+ walkF(-1,0,0,0,0,N,0);lev.score=root.sc;lev.vsel=vsel;return lev;
 }
 function parsePaste(text){
  const L=text.split(/\r?\n/);let name='';
@@ -241,8 +265,9 @@ function parsePaste(text){
  const rows=[];let rec='';
  for(const l of L){const r=parseLine(l);if(!r)continue;if(/^reclamo/i.test(r.n)){rec=r.g;continue}rows.push(r)}
  if(!rows.length)return null;
- const lev=inferLevels(rows);rows.forEach((r,i)=>r.lv=lev?lev[i]:0);
- return {name,rows,rec,ok:!!lev};
+ const lev=inferLevels(rows);
+ const out=rows.map((r,i)=>{const a=lev&&lev.vsel[i]===1&&r.alt;return {n:a?r.alt.n:r.n,g:r.g,w:a?r.alt.w:r.w,lv:lev?lev[i]:0}});
+ return {name,rows:out,rec,ok:!!lev};
 }
 
 /* ---------- computing ---------- */
@@ -309,14 +334,14 @@ function renderList(){
 function renderDet(){
  const c=cur();
  if(!c){$('det').innerHTML='<div class="empty">Pega las notas de un curso desde el portal o añade uno con una plantilla.</div>';return}
- const rows=c.rows.map((r,i)=>{const p=isPar(c,i),pad=`calc(var(--ind) * ${r.lv})`;
-  const name=EDIT?`<input class="nm" value="${esc(r.n)}" data-f="n" aria-label="Nombre" style="margin-left:${pad};width:calc(100% - ${pad})">`:`<span style="padding-left:${pad};display:inline-block">${esc(r.n)}</span>`;
-  const dl=p&&dropRow(c,i)?`<br><label class="dl" style="margin-left:${pad}"><input type="checkbox" data-f="drop" ${r.drop?'checked':''}> No considerar la nota más baja</label>`:'';
+ const rows=c.rows.map((r,i)=>{const p=isPar(c,i),pad=r.lv*20;
+  const name=EDIT?`<input class="nm" value="${esc(r.n)}" data-f="n" aria-label="Nombre" style="margin-left:${pad}px;width:calc(100% - ${pad}px)">`:`<span style="padding-left:${pad}px;display:inline-block">${esc(r.n)}</span>`;
+  const dl=p&&dropRow(c,i)?`<br><label class="dl" style="margin-left:${pad}px"><input type="checkbox" data-f="drop" ${r.drop?'checked':''}> No considerar la nota más baja</label>`:'';
   const w=EDIT?`<input class="w" value="${esc(r.w)}" data-f="w" inputmode="decimal" placeholder="auto" aria-label="Peso %"> <span class="au" data-au></span>`:`<span data-wv></span>`;
   const g=p?'<span class="cv" data-cv></span>':`<input class="g" type="number" min="0" max="20" data-f="g" value="${esc(r.g)}" aria-label="Nota de ${esc(r.n)}">`;
   const ac=EDIT?`<td class="ac"><button data-a="out" title="Subir un nivel">◂ Nivel</button><button data-a="in" title="Meter dentro de la fila de arriba">Nivel ▸</button><button data-a="add">+ Fila</button><button data-a="del">Borrar</button></td>`:'';
   return `<tr data-i="${i}" class="${p?'par':''}"><td class="n">${name}${dl}</td><td class="r">${w}</td><td class="r">${g}</td>${ac}</tr>`}).join('');
- $('det').innerHTML=`<div class="dh"><div><textarea class="cn" rows="2" data-c="name" aria-label="Nombre del curso">${esc(c.name)}</textarea><p class="st" data-st></p></div>
+ $('det').innerHTML=`<div class="dh"><div><input class="cn" value="${esc(c.name)}" data-c="name" aria-label="Nombre del curso"><p class="st" data-st></p></div>
   <div class="fin"><span>Nota del curso</span><b data-final>–</b></div></div>
   <div class="tools"><label>Créditos <input type="number" min="0" step="1" value="${esc(c.credits)}" data-c="credits" style="width:80px"></label>
    <button class="tg" data-a="edit" aria-pressed="${EDIT}">${EDIT?'Listo':'Editar estructura'}</button>
@@ -373,7 +398,6 @@ function onInput(e){
  refresh();
 }
 $('list').addEventListener('input',onInput);$('det').addEventListener('input',onInput);
-$('det').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('.cn')){e.preventDefault();e.target.blur()}});
 $('list').addEventListener('click',e=>{const b=e.target.closest('.pick');if(!b)return;S.sel=b.closest('.it').dataset.id;EDIT=false;render();
  if(innerWidth<880)$('det').scrollIntoView({behavior:'smooth'})});
 $('det').addEventListener('click',e=>{
