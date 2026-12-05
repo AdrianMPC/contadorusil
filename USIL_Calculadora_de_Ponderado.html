@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calculadora de ponderado</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: clear, campus-official, a report card you control.
+   IDEA: the USIL grades portal, but alive: same blue header table, a live gauge on top.
+   PICTURE: blue band with the big weighted average over a 0–20 gauge.
+   COLOUR and TYPE: portal blue #0070b8 + deep navy, gold pointer; Geist.
+   LAYOUT: blue band; then course list (left) and selected course (right). */
+:root{color-scheme:light dark;--bg:light-dark(#eef3f8,#0b1422);--pan:light-dark(#fff,#111e31);--ink:light-dark(#0d1b2e,#e7edf5);--mut:light-dark(#5a6b80,#93a3b8);--ln:light-dark(#d6e0ea,#22344d);--blue:#0070b8;--navy:light-dark(#0a3a66,#0a2440);--sky:light-dark(#e6f1fa,#14304f);--gold:#ffc20e;--ok:light-dark(#15703d,#5cd08a);--bad:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Geist,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1200px;margin:0 auto;padding:0 max(4vw,16px)}
+input,textarea,select,button{font:inherit;font-size:16px;color:inherit}
+input,textarea,select{background:var(--pan);border:1px solid var(--ln);border-radius:8px;padding:8px 10px;min-height:44px}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+button{min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--ln);background:var(--pan);cursor:pointer}
+button.pri{background:var(--blue);color:#fff;border-color:var(--blue);font-weight:600}
+.mut{color:var(--mut)}.small{font-size:13px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.hero{background:linear-gradient(160deg,var(--blue),#004f86 70%);color:#fff;padding:28px 0 22px}
+.hg{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px 40px;align-items:end}
+.hero h1{margin:0;font-size:clamp(22px,2.6vw,28px);font-weight:600;opacity:.95}
+.read{font:500 clamp(60px,11vw,112px)/.95 'Geist Mono',monospace;letter-spacing:-.04em;margin-top:4px}
+.read small{font:500 15px Geist,sans-serif;letter-spacing:0;opacity:.8;margin-left:10px}
+.meta{display:flex;gap:26px;flex-wrap:wrap}
+.meta span{display:block;font-size:13px;opacity:.8}.meta b{font-size:24px;font-weight:600}
+.meta input{width:72px;background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.35);color:#fff;font-weight:600}
+.scale{position:relative;height:58px;margin:30px 6px 0;border-top:2px solid rgba(255,255,255,.85)}
+.tk{position:absolute;top:0;width:1px;height:8px;background:#fff;opacity:.8}.tk.l{height:14px}
+.tl{position:absolute;top:16px;transform:translateX(-50%);font:500 12px 'Geist Mono',monospace;opacity:.8}
+.pass{position:absolute;top:-14px;height:30px;border-left:2px dashed rgba(255,255,255,.7)}
+.cm{position:absolute;top:-7px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:#fff;border:2px solid #00508a}
+.ptr{position:absolute;top:-30px;margin-left:-10px;border:10px solid transparent;border-top:20px solid var(--gold);transition:left .5s;filter:drop-shadow(0 2px 2px rgba(0,0,0,.25))}
+.leg{position:absolute;bottom:0;left:0;font-size:12px;opacity:.75}
+.note{font-size:13px;opacity:.85;margin:6px 0 0;min-height:1.2em}
+@media(max-width:600px){.hg{grid-template-columns:1fr}.tl.od,.leg{display:none}.scale{height:40px}}
+</style>
+<header class="hero"><div class="wrap">
+  <div class="hg">
+    <div><h1>Calculadora de ponderado</h1><div class="read" id="pond">—</div></div>
+    <div class="meta">
+      <div><span>Créditos</span><b id="cred">0</b></div>
+      <div><span>Cursos contados</span><b id="ncur">0</b></div>
+      <div><span>Aprobatoria</span><input id="pass" type="number" min="0" max="20" step="1" aria-label="Nota aprobatoria"></div>
+    </div>
+  </div>
+  <div class="scale" id="scale" aria-hidden="true"></div>
+  <p class="note" id="pondNote"></p>
+</div></header>
+
+<style>
+.lay{display:grid;grid-template-columns:340px minmax(0,1fr);gap:22px;padding-block:22px 48px;align-items:start}
+.box{background:var(--pan);border:1px solid var(--ln);border-radius:12px}
+.side{position:sticky;top:12px;display:grid;gap:12px}
+.lh{display:flex;justify-content:space-between;align-items:center;padding:12px 14px;border-bottom:1px solid var(--ln);font-weight:600}
+.list{list-style:none;margin:0;padding:6px}
+.it{display:grid;grid-template-columns:minmax(0,1fr) 62px 48px;gap:8px;align-items:center;padding:6px 8px;border-radius:9px;border-left:4px solid transparent}
+.it.on{background:var(--sky);border-left-color:var(--blue)}
+.pick{all:unset;cursor:pointer;min-height:44px;display:flex;flex-direction:column;justify-content:center}
+.pick:focus-visible{outline:2px solid var(--gold)}
+.pick b{font-weight:500;font-size:14.5px;line-height:1.25;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.pick i{font-style:normal;font-size:12.5px;color:var(--mut)}
+.it input{width:62px;text-align:center;padding:6px}
+.gb{font:600 20px 'Geist Mono',monospace;text-align:center;border-radius:8px;padding:6px 0;background:var(--sky)}
+.gb.ok{color:var(--ok)}.gb.bad{color:var(--bad)}
+.lf{font-size:12px;color:var(--mut);padding:0 14px 10px;display:grid;grid-template-columns:minmax(0,1fr) 62px 48px;gap:8px}
+details.box summary{cursor:pointer;padding:12px 14px;font-weight:600;min-height:44px;list-style-position:inside}
+.db{padding:0 14px 14px}
+textarea{width:100%;min-height:130px;resize:vertical;font:13px/1.45 'Geist Mono',monospace}
+.rw{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+.msg{font-size:13.5px;margin-top:8px}
+.ck{display:flex;gap:10px;align-items:center;margin:8px 0}.ck input{flex:none;width:20px;height:20px;min-height:0;accent-color:var(--blue)}
+@media(max-width:880px){.lay{grid-template-columns:1fr}.side{position:static}}
+</style>
+<div class="wrap lay">
+<aside class="side">
+  <div class="box">
+    <div class="lh">Mis cursos <span class="small mut" id="cnt"></span></div>
+    <div class="lf"><span>Curso</span><span style="text-align:center">Créditos</span><span style="text-align:center">Nota</span></div>
+    <ul class="list" id="list"></ul>
+  </div>
+  <details class="box" id="impBox">
+    <summary>Pegar notas del portal</summary>
+    <div class="db">
+      <p class="small mut" style="margin:0 0 8px">Copia desde «Curso» hasta la fila «Promedio» y pégalo aquí. Si el curso ya existe, se actualizan sus notas y se conservan los créditos.</p>
+      <textarea id="paste" aria-label="Notas copiadas del portal"></textarea>
+      <div class="rw"><button class="pri" id="bImp">Importar</button></div>
+      <div class="rw"><select id="tpl" aria-label="Plantilla"><option value="p">Plantilla prácticas</option><option value="e">Plantilla evaluaciones</option><option value="v">Plantilla vacía</option></select><button id="bTpl">Añadir manual</button></div>
+      <div class="msg" id="msg"></div>
+    </div>
+  </details>
+  <details class="box">
+    <summary>Reglas de cálculo</summary>
+    <div class="db small">
+      <label class="ck"><input type="checkbox" id="rsub"> Redondear cada subpromedio a entero</label>
+      <label class="ck">Pendientes valen <input id="fill" type="number" min="0" max="20" placeholder="0" style="width:76px;min-height:40px"></label>
+      <label class="ck"><input type="checkbox" id="auto"> Si un curso pegado no se lee bien, enviar su estructura (sin notas ni datos personales) para mejorar la calculadora</label>
+      <p class="mut" style="margin:0">La nota de cada curso se redondea a entero (x.5 sube); el ponderado es Σ(nota × créditos) / Σ créditos con 2 decimales. Las notas vacías cuentan como el valor de «Pendientes valen» (0 si está vacío).</p>
+    </div>
+  </details>
+</aside>
+
+<style>
+.det{padding:18px}
+.dh{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:start}
+.cn{font-size:clamp(19px,2vw,23px);font-weight:600;line-height:1.2;width:100%;border-color:transparent;background:transparent;padding:6px 8px;margin-left:-8px}
+.cn:hover{border-color:var(--ln)}
+.fin{text-align:center;background:var(--navy);color:#fff;border-radius:12px;padding:8px 18px 10px;min-width:104px}
+.fin b{display:block;font:500 46px/1 'Geist Mono',monospace}.fin span{font-size:12px;opacity:.8}
+.st{margin:6px 0 0;font-size:15px;padding:8px 12px;border-radius:8px;background:var(--sky)}
+.st.ok{color:var(--ok)}.st.bad{color:var(--bad)}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}
+.tools label{display:flex;gap:8px;align-items:center}
+.tg{background:transparent}.tg[aria-pressed=true]{background:var(--sky);border-color:var(--blue);color:var(--blue);font-weight:600}
+.dang{color:var(--bad);margin-left:auto}
+table{width:100%;border-collapse:collapse;margin-top:14px;font-size:15px}
+thead th{background:var(--blue);color:#fff;font-weight:600;font-size:14px;padding:10px 10px;text-align:left}
+thead th:first-child{border-radius:8px 0 0 0}thead th:last-child{border-radius:0 8px 0 0}
+td{border-bottom:1px solid var(--ln);padding:6px 10px;vertical-align:middle}
+tbody tr:nth-child(even) td{background:color-mix(in srgb,var(--sky) 45%,transparent)}
+tr.par td.n{font-weight:600}
+.r{text-align:right;white-space:nowrap}th.r{text-align:right}
+td input.g{width:76px;text-align:right}
+td input.w{width:74px;text-align:right}
+td input.nm{width:100%}
+.cv{font:600 17px 'Geist Mono',monospace;color:var(--blue);padding-right:10px}
+.au{color:var(--mut);font-size:13px}
+.dl{display:inline-flex;gap:7px;align-items:center;font-size:13px;font-weight:400;color:var(--mut);margin-top:4px;cursor:pointer}
+.dl input{width:18px;height:18px;min-height:0;accent-color:var(--blue)}
+tr.drop td.n,tr.drop input.g{text-decoration:line-through;opacity:.5}
+.ac{white-space:nowrap;text-align:right}.ac button{min-height:36px;padding:0 9px;font-size:13px;margin-left:4px}
+.ft{display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-top:14px}
+.ft label{display:flex;gap:10px;align-items:center}
+.warn{color:var(--bad);font-size:13px}
+.empty{padding:40px 20px;text-align:center;color:var(--mut)}
+@media(max-width:1180px){.edit thead{display:none}.edit tr{display:grid;grid-template-columns:1fr auto auto;border-bottom:1px solid var(--ln);padding:6px 0}.edit td{border:0}.edit td.n,.edit td.ac{grid-column:1/-1;text-align:left}.edit .ac{display:block}.edit tr.tot{display:none}}
+@media(max-width:600px){.dh{grid-template-columns:1fr}.fin{justify-self:start}
+ table{font-size:14px}td,thead th{padding:6px}td input.g,td input.w{width:62px}
+ .ac{display:block}.edit tr{display:grid;grid-template-columns:1fr auto auto}.edit thead{display:none}.edit td{border:0}.edit tr{border-bottom:1px solid var(--ln);padding:6px 0}.edit td.n,.edit td.ac{grid-column:1/-1;text-align:left}}
+</style>
+<section class="box det" id="det"></section>
+</div>
+
+<style>
+.wm{position:fixed;right:10px;bottom:8px;z-index:50;font:500 10.5px/1 Geist,system-ui,sans-serif;letter-spacing:.04em;color:var(--ink);opacity:.32;pointer-events:none;user-select:none;padding:4px 7px;border-radius:999px;background:color-mix(in srgb,var(--pan) 70%,transparent)}
+body{padding-bottom:28px}
+@media(max-width:600px){.wm{font-size:9.5px;right:8px;bottom:6px}}
+@media print{.wm{position:static;display:block;text-align:right}}
+</style>
+<div class="wm" aria-hidden="true">Jesus Maita</div>
+<style>
+dialog.rp{border:0;padding:0;border-radius:14px;width:min(640px,94vw);max-height:90vh;background:var(--pan);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+dialog.rp::backdrop{background:rgba(5,15,30,.55)}
+.rpb{padding:18px;display:grid;gap:12px}
+.rpb h3{margin:0;font-size:19px}
+.rpb p{margin:0;font-size:14px}
+.rpb textarea{min-height:80px;font:15px/1.4 Geist,system-ui,sans-serif}
+.rpb pre{margin:0;max-height:220px;overflow:auto;background:var(--sky);border-radius:8px;padding:10px;font:12px/1.4 'Geist Mono',monospace;white-space:pre-wrap;word-break:break-word}
+.rpb .row{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.rpm{font-size:14px;min-height:1.3em}
+</style>
+<dialog class="rp" id="rp" aria-label="Reportar problema"><div class="rpb">
+  <h3>Reportar problema</h3>
+  <p class="mut">Ayúdame a mejorar la calculadora. No se envía tu nombre, código de alumno ni datos del encabezado del portal.</p>
+  <label>¿Qué salió mal? <span class="mut small">(opcional)</span><textarea id="rpC" placeholder="Ej.: la estructura salió mal, faltó la casilla de nota más baja, el cálculo no coincide con el portal…"></textarea></label>
+  <label class="ck"><input type="checkbox" id="rpG"> Incluir mis notas (si no, se reemplazan por #)</label>
+  <details><summary class="small">Ver exactamente lo que se enviará</summary><pre id="rpP"></pre></details>
+  <div class="rpm" id="rpM"></div>
+  <div class="row"><button id="rpX">Cancelar</button><button class="pri" id="rpS">Enviar reporte</button></div>
+</div></dialog>
+<script>
+{
+/* === Reportes: pega aquí la URL de tu aplicación web de Google Apps Script. Vacío = no se envía nada. === */
+const REPORT_URL='';
+
+const R=x=>Math.floor(x+0.5+1e-9);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=s=>{if(s===''||s==null)return '';const v=parseFloat(String(s).replace(',','.'));return isNaN(v)?'':v};
+const uid=()=>Math.random().toString(36).slice(2,9);
+const DROPOK=/^prom(edio)?\.?\s*(de\s+(las\s+)?)?pr[aá]c/i;
+const eqKids=ch=>ch.length>=3;
+const dropNode=n=>DROPOK.test(n.n)||eqKids(n.ch);
+const dropRow=(c,i)=>{const L=c.rows[i].lv,ch=[];let deep=false;for(let j=i+1;j<c.rows.length&&c.rows[j].lv>L;j++){if(c.rows[j].lv===L+1)ch.push({w:c.rows[j].w,ch:[]});else deep=true}return DROPOK.test(c.rows[i].n)||eqKids(ch)};
+const TPL={
+ p:[['Evaluación Permanente','',70,0],['Actividades','',20,1],['Participación','',10,1],['Promedio de Prácticas','',70,1],['Promedio de Prácticas Calificadas','',60,2],['Práctica 1','','',3],['Práctica 2','','',3],['Práctica 3','','',3],['Practicas y Exposiciones','',40,2],['Evaluación Final','',30,0]],
+ e:[['Evaluación Permanente','',70,0],['Promedio de Evaluaciones','',100,1],['Evaluación 1','',35,2],['Evaluación 2','',30,2],['Evaluación 3','',35,2],['Evaluación Final','',30,0]],
+ v:[['Evaluación Permanente','',70,0],['Evaluación Final','',30,0]]};
+const mk=t=>TPL[t].map(([n,g,w,lv])=>({n,g,w,lv}));
+function sample(){return {courses:[],pass:11,rsub:true,fill:'',sel:null}}
+let S;try{S=JSON.parse(localStorage.getItem('ponderado-v1'))}catch(e){}
+if(!S||!Array.isArray(S.courses))S=sample();
+{const fix=c=>({...c,id:typeof c.id==='string'?c.id:uid(),name:typeof c.name==='string'?c.name:'Curso',credits:num(c.credits),rec:num(c.rec),
+ rows:(Array.isArray(c.rows)?c.rows:[]).filter(r=>r&&typeof r==='object').map(r=>({...r,n:String(r.n??''),g:num(r.g),w:num(r.w),lv:Math.max(0,r.lv|0)}))});
+ S.courses=S.courses.filter(c=>c&&typeof c==='object').map(fix);if(typeof S.pass!=='number')S.pass=11;if(typeof S.rsub!=='boolean')S.rsub=true;S.fill=num(S.fill);}
+let EDIT=false;
+const save=()=>{try{localStorage.setItem('ponderado-v1',JSON.stringify(S))}catch(e){}};
+
+/* ---------- parsing ---------- */
+function parseLine(line){
+ let n,g,w;
+ if(line.includes('\t')){const c=line.split('\t');if(c.length<3)return null;n=c[0].trim();g=c[1].trim();w=c[2].trim();
+  if(!/^(-|NSP|\d+([.,]\d+)?|)$/i.test(g)||!/^(\d+([.,]\d+)?\s*%|%|-|)$/.test(w))return null;}
+ else{const t=line.trim();let m=t.match(/^(.+)\s+(-|NSP|\d{1,2}[.,]\d{1,2})\s+(\d{1,3}(?:[.,]\d+)?\s*%|%)(?:\s+.*)?$/i);
+  if(m)[,n,g,w]=m;else{m=t.match(/^(.+?)\s+(\d{1,3}(?:[.,]\d+)?\s*%)(?:\s+.*)?$/);if(!m)return null;[,n,w]=m;g=''}n=n.trim();}
+ if(!n||/^(tipo de nota|promedio)$/i.test(n))return null;
+ return {n,g:g==='-'||g===''?'':/^nsp$/i.test(g)?0:num(g),w:num(w.replace('%','').trim())};
+}
+function inferLevels(rows){
+ const N=rows.length,lev=new Array(N).fill(0);let steps=0;
+ const ok=(s,b)=>b===0?Math.abs(s-100)<0.6:s===0;
+ function* grp(i,lv,s,b,c){
+  if(++steps>300000)return;
+  if(i<N){const w=rows[i].w,ns=s+(w===''?0:w),nb=b+(w===''?1:0);
+   if(ns<=100.5&&!(ns>0&&nb>0)){
+    const ord=rows[i].g===''?['P','L']:['L','P'];
+    for(const o of ord){lev[i]=lv;
+     if(o==='L')yield* grp(i+1,lv,ns,nb,c+1);
+     else for(const j of grp(i+1,lv+1,0,0,0))yield* grp(j,lv,ns,nb,c+1);}}}
+  if(c>0&&ok(s,b))yield i;
+ }
+ for(const j of grp(0,0,0,0,0))if(j===N)return lev;
+ return null;
+}
+function parsePaste(text){
+ const L=text.split(/\r?\n/);let name='';
+ for(let i=0;i<L.length;i++){if(/^\s*Curso\s*(\t|$)/.test(L[i])){for(let k=i+1;k<L.length;k++){if(L[k].trim()){name=L[k].split('\t')[0].trim();break}}break}}
+ const rows=[];let rec='';
+ for(const l of L){const r=parseLine(l);if(!r)continue;if(/^reclamo/i.test(r.n)){rec=r.g;continue}rows.push(r)}
+ if(!rows.length)return null;
+ const lev=inferLevels(rows);rows.forEach((r,i)=>r.lv=lev?lev[i]:0);
+ return {name,rows,rec,ok:!!lev};
+}
+
+/* ---------- computing ---------- */
+const okN=v=>typeof v==='number'&&isFinite(v);
+const clampG=v=>Math.min(20,Math.max(0,v));
+function weights(ch){
+ const W=ch.map(n=>okN(n.w)?Math.max(0,n.w):'');
+ let E=0,B=0;W.forEach(w=>{if(w==='')B++;else E+=w});
+ if(B===0&&E===0)return {ws:ch.map(()=>100/ch.length),warn:''};
+ let warn='';const k=(B===0&&Math.abs(E-100)>0.5)||E>100.5?100/E:1;
+ if(k!==1)warn='Los pesos de un grupo suman '+(Math.round(E*100)/100)+'%: se normalizan.';
+ const ws=W.map(w=>w===''?Math.max(0,100-E)/B:w*k);
+ return {ws,warn};
+}
+const isPar=(c,i)=>i+1<c.rows.length&&c.rows[i+1].lv>c.rows[i].lv;
+function compute(c,fx){
+ const ns=c.rows.map((r,i)=>({...r,i,ch:[]}));const roots=[],st=[];let prev=-1;
+ for(const n of ns){n.lv=Math.max(0,Math.min(n.lv|0,prev+1));prev=n.lv;
+  while(st.length&&st[st.length-1].lv>=n.lv)st.pop();
+  (st.length?st[st.length-1].ch:roots).push(n);st.push(n);}
+ const val={},eff={},drop=new Set();let miss=0,warns=new Set();
+ function ev(n){
+  if(!n.ch.length){if(!okN(n.g)){miss++;return val[n.i]=fx==null?0:clampG(fx)}return val[n.i]=R(clampG(n.g))}
+  const {ws,warn}=weights(n.ch);if(warn)warns.add(warn);
+  const vs=n.ch.map(ev);
+  if(n.drop&&dropNode(n)&&n.ch.length>1){let lo=0;vs.forEach((v,j)=>{if(v<vs[lo])lo=j});
+   const rest=ws.reduce((a,w,j)=>j===lo?a:a+w,0);
+   ws.forEach((w,j)=>{ws[j]=j===lo?0:(rest?w*100/rest:100/(ws.length-1))});drop.add(n.ch[lo].i)}
+  let s=0;n.ch.forEach((k,j)=>{eff[k.i]=ws[j];s+=ws[j]*vs[j]/100});
+  return val[n.i]=S.rsub?R(s):s;
+ }
+ if(!roots.length)return {final:0,miss:1,val,eff,drop,warns:[]};
+ const {ws,warn}=weights(roots);if(warn)warns.add(warn);
+ let fi=-1;roots.forEach((r,j)=>{if(/final/i.test(r.n))fi=j});
+ let s=0;roots.forEach((r,j)=>{eff[r.i]=ws[j];let v;
+  if(j===fi&&okN(c.rec)){const m0=miss;ev(r);miss=m0;v=val[r.i]=R(clampG(c.rec))}else v=ev(r);
+  s+=ws[j]*v/100});
+ return {final:R(s),miss,val,eff,drop,warns:[...warns]};
+}
+function needed(c){
+ if(!compute(c,0).miss)return null;
+ for(let x=0;x<=20;x++)if(compute(c,x).final>=S.pass)return x;
+ return 21;
+}
+const fillV=()=>S.fill===''?null:+S.fill;
+function status(c){
+ const r=compute(c,fillV()),nd=needed(c);
+ if(nd===null)return r.final>=S.pass?['ok','Aprobado','Aprobado']:['bad','Desaprobado','Desaprobado'];
+ if(nd===21)return ['bad',`Aun con 20 en todo lo pendiente llegas a ${compute(c,20).final}: no alcanzas ${S.pass}.`,'No alcanza'];
+ if(nd===0)return ['ok','Ya aprobaste aunque saques 0 en lo pendiente.','Aprobado'];
+ return ['',`Necesitas ${nd} en cada nota pendiente (${r.miss}) para llegar a ${S.pass}.`,`Necesitas ${nd}`];
+}
+
+/* ---------- rendering ---------- */
+const $=id=>document.getElementById(id);
+const cur=()=>S.courses.find(c=>c.id===S.sel)||S.courses[0];
+function renderList(){
+ $('cnt').textContent=S.courses.length?S.courses.length+' cursos':'';
+ $('list').innerHTML=S.courses.length?S.courses.map(c=>`<li class="it ${c===cur()?'on':''}" data-id="${c.id}">
+  <button class="pick"><b>${esc(c.name)}</b><i data-ls></i></button>
+  <input type="number" min="0" step="1" value="${esc(c.credits)}" data-c="credits" placeholder="–" aria-label="Créditos de ${esc(c.name)}">
+  <span class="gb" data-lg>–</span></li>`).join(''):'<li class="empty small">Aún no hay cursos.</li>';
+}
+function renderDet(){
+ const c=cur();
+ if(!c){$('det').innerHTML='<div class="empty">Pega las notas de un curso desde el portal o añade uno con una plantilla.</div>';return}
+ const rows=c.rows.map((r,i)=>{const p=isPar(c,i),pad=r.lv*20;
+  const name=EDIT?`<input class="nm" value="${esc(r.n)}" data-f="n" aria-label="Nombre" style="margin-left:${pad}px;width:calc(100% - ${pad}px)">`:`<span style="padding-left:${pad}px;display:inline-block">${esc(r.n)}</span>`;
+  const dl=p&&dropRow(c,i)?`<br><label class="dl" style="margin-left:${pad}px"><input type="checkbox" data-f="drop" ${r.drop?'checked':''}> No considerar la nota más baja</label>`:'';
+  const w=EDIT?`<input class="w" value="${esc(r.w)}" data-f="w" inputmode="decimal" placeholder="auto" aria-label="Peso %"> <span class="au" data-au></span>`:`<span data-wv></span>`;
+  const g=p?'<span class="cv" data-cv></span>':`<input class="g" type="number" min="0" max="20" data-f="g" value="${esc(r.g)}" aria-label="Nota de ${esc(r.n)}">`;
+  const ac=EDIT?`<td class="ac"><button data-a="out" title="Subir un nivel">◂ Nivel</button><button data-a="in" title="Meter dentro de la fila de arriba">Nivel ▸</button><button data-a="add">+ Fila</button><button data-a="del">Borrar</button></td>`:'';
+  return `<tr data-i="${i}" class="${p?'par':''}"><td class="n">${name}${dl}</td><td class="r">${w}</td><td class="r">${g}</td>${ac}</tr>`}).join('');
+ $('det').innerHTML=`<div class="dh"><div><input class="cn" value="${esc(c.name)}" data-c="name" aria-label="Nombre del curso"><p class="st" data-st></p></div>
+  <div class="fin"><span>Nota del curso</span><b data-final>–</b></div></div>
+  <div class="tools"><label>Créditos <input type="number" min="0" step="1" value="${esc(c.credits)}" data-c="credits" style="width:80px"></label>
+   <button class="tg" data-a="edit" aria-pressed="${EDIT}">${EDIT?'Listo':'Editar estructura'}</button>
+   <button class="tg" data-a="report">Reportar problema</button>
+   <button class="tg dang" data-a="rm">Eliminar curso</button></div>
+  <table class="${EDIT?'edit':''}"><thead><tr><th>Tipo de nota</th><th class="r">Peso</th><th class="r">Nota</th>${EDIT?'<th></th>':''}</tr></thead><tbody>${rows}</tbody></table>
+  <div class="ft"><label>Reclamo Examen Final <input type="number" min="0" max="20" value="${esc(c.rec)}" data-c="rec" placeholder="opcional" style="width:110px"></label>
+   ${EDIT?'<button data-a="addEnd">+ Añadir fila al final</button>':''}<span class="warn" data-warn></span></div>`;
+}
+function refresh(){
+ const fx=fillV();
+ S.courses.forEach(c=>{const li=document.querySelector(`.it[data-id="${c.id}"]`);if(!li)return;
+  const f=compute(c,fx).final,[k,,short]=status(c);
+  const g=li.querySelector('[data-lg]');g.textContent=f;g.className='gb '+k;li.querySelector('[data-ls]').textContent=short});
+ const c=cur(),el=$('det');
+ if(c&&el.querySelector('[data-final]')){
+  const r=compute(c,fx),[k,long]=status(c);
+  el.querySelector('[data-final]').textContent=r.final;
+  const st=el.querySelector('[data-st]');st.className='st '+k;st.textContent=long;
+  el.querySelectorAll('tbody tr').forEach(tr=>{const i=+tr.dataset.i,row=c.rows[i];
+   tr.classList.toggle('drop',r.drop.has(i));
+   const cv=tr.querySelector('[data-cv]');if(cv){const v=r.val[i]??0;cv.textContent=Number.isInteger(v)?v:v.toFixed(2)}
+   const gi=tr.querySelector('input.g');if(gi)gi.placeholder=fx==null?'–':fx;
+   const e=r.eff[i],ef=e==null?'':(Math.round(e*10)/10)+' %';
+   const wv=tr.querySelector('[data-wv]');if(wv)wv.textContent=r.drop.has(i)?'descartada':(row.w===''?ef:row.w+' %');
+   const au=tr.querySelector('[data-au]');if(au)au.textContent=r.drop.has(i)?'descartada':(row.w===''?ef:'');});
+  el.querySelector('[data-warn]').textContent=r.warns.join(' ');
+ }
+ let sc=0,sn=0,k=0;const marks=[];
+ S.courses.forEach(c=>{const cr=+c.credits,f=compute(c,fx).final;marks.push([f,c.name]);if(cr>0){sc+=cr;sn+=f*cr;k++}});
+ const p=sc?sn/sc:null;
+ $('pond').innerHTML=p==null?'—<small>ingresa créditos</small>':esc(p.toFixed(2));
+ $('cred').textContent=sc;$('ncur').textContent=k;
+ $('pondNote').textContent=S.courses.some(c=>compute(c,0).miss)?`Hay notas pendientes contadas como ${fx??0}.`:'';
+ let h='';for(let t=0;t<=20;t++)h+=`<span class="tk ${t%5?'':'l'}" style="left:${t*5}%"></span><span class="tl ${t%2?'od':''}" style="left:${t*5}%">${t}</span>`;
+ h+=`<span class="pass" style="left:${(S.pass-0.5)*5}%"></span>`;
+ marks.forEach(([f,n])=>h+=`<span class="cm" style="left:${f*5}%" title="${esc(n)}: ${f}"></span>`);
+ if(p!=null)h+=`<span class="ptr" style="left:${p*5}%"></span>`;
+ h+=`<span class="leg">Puntos: cursos · flecha dorada: ponderado · línea: aprobación</span>`;
+ $('scale').innerHTML=h;
+ save();
+}
+function render(){renderList();renderDet();refresh()}
+
+function onInput(e){
+ const t=e.target;
+ if(t.dataset.c){const li=t.closest('.it'),c=li?S.courses.find(x=>x.id===li.dataset.id):cur();if(!c)return;
+  c[t.dataset.c]=t.dataset.c==='name'?t.value:num(t.value);
+  if(t.dataset.c==='name'){const b=document.querySelector(`.it[data-id="${c.id}"] .pick b`);if(b)b.textContent=t.value}
+  if(t.dataset.c==='credits'){document.querySelectorAll('[data-c=credits]').forEach(x=>{const it=x.closest('.it'),id=it?it.dataset.id:cur()?.id;if(x!==t&&id===c.id)x.value=t.value})}}
+ else if(t.dataset.f){const c=cur(),r=c.rows[+t.closest('tr').dataset.i],f=t.dataset.f;
+  r[f]=f==='n'?t.value:f==='drop'?t.checked:num(t.value)}
+ else return;
+ refresh();
+}
+$('list').addEventListener('input',onInput);$('det').addEventListener('input',onInput);
+$('list').addEventListener('click',e=>{const b=e.target.closest('.pick');if(!b)return;S.sel=b.closest('.it').dataset.id;EDIT=false;render();
+ if(innerWidth<880)$('det').scrollIntoView({behavior:'smooth'})});
+$('det').addEventListener('click',e=>{
+ const b=e.target.closest('button[data-a]');if(!b)return;const c=cur(),a=b.dataset.a;
+ const i=b.closest('tr')?+b.closest('tr').dataset.i:-1;
+ if(a==='report'){openRep(c);return}
+ if(a==='edit')EDIT=!EDIT;
+ if(a==='rm'){if(!b.dataset.sure){b.dataset.sure=1;b.textContent='¿Seguro? Pulsa otra vez';return}S.courses=S.courses.filter(x=>x!==c);S.sel=S.courses[0]?.id;EDIT=false}
+ if(a==='in')c.rows[i].lv=Math.min(c.rows[i].lv+1,i?c.rows[i-1].lv+1:0);
+ if(a==='out')c.rows[i].lv=Math.max(0,c.rows[i].lv-1);
+ if(a==='add')c.rows.splice(i+1,0,{n:'Nueva nota',g:'',w:'',lv:c.rows[i].lv});
+ if(a==='del')c.rows.splice(i,1);
+ if(a==='addEnd')c.rows.push({n:'Nueva nota',g:'',w:'',lv:0});
+ render();
+});
+$('bImp').onclick=()=>{
+ const raw=$('paste').value,r=parsePaste(raw),m=$('msg');
+ if(!r){m.textContent='No encontré filas con nota y peso. Copia la tabla completa del portal.';if(S.auto&&REPORT_URL&&raw.trim())send(payload({name:'',rows:[],raw:cutRaw(raw)},'auto-sin-filas',false,''));return}
+ let ex=r.name&&S.courses.find(c=>c.name.trim().toLowerCase()===r.name.toLowerCase());
+ if(ex){const keep=new Set(ex.rows.filter(x=>x.drop).map(x=>x.n.trim().toLowerCase()));r.rows.forEach(x=>{if(keep.has(x.n.trim().toLowerCase()))x.drop=true});ex.rows=r.rows;ex.rec=r.rec}
+ else{ex={id:uid(),name:r.name||'Curso '+(S.courses.length+1),credits:'',rec:r.rec,rows:r.rows};S.courses.push(ex)}
+ S.sel=ex.id;EDIT=!r.ok;ex.raw=cutRaw(raw);ex.ok=r.ok;if(!r.ok&&S.auto&&REPORT_URL)send(payload(ex,'auto-estructura',false,''));
+ m.textContent=(r.ok?`Listo: ${r.rows.length} notas detectadas.`:'No pude deducir la estructura: acomódala con ◂ Nivel / Nivel ▸.')+(ex.credits===''?' Ingresa sus créditos.':'');
+ $('paste').value='';render();
+};
+$('bTpl').onclick=()=>{const c={id:uid(),name:'Curso '+(S.courses.length+1),credits:'',rec:'',rows:mk($('tpl').value)};S.courses.push(c);S.sel=c.id;EDIT=false;render()};
+$('pass').value=S.pass;$('pass').oninput=e=>{const v=num(e.target.value);if(v!==''){S.pass=v;refresh()}};
+$('rsub').checked=S.rsub;$('rsub').onchange=e=>{S.rsub=e.target.checked;refresh()};
+$('fill').value=S.fill;$('fill').oninput=e=>{S.fill=num(e.target.value);refresh()};
+/* ---------- reportes ---------- */
+function cutRaw(t){
+ let L=t.split(/\r?\n/);
+ let k=L.findIndex(l=>/^\s*tipo de nota/i.test(l));if(k<0)k=L.findIndex(l=>parseLine(l));
+ if(k>0)L=L.slice(k);
+ return L.join('\n').replace(/[\w.+-]+@[\w-]+\.[\w.]+/g,'[correo]').replace(/\b\d{7,}\b/g,'[código]').slice(0,8000);
+}
+const mask=t=>t.split('\n').map(l=>{if(l.includes('\t')){const c=l.split('\t');if(c.length>=3&&/^\s*\d+([.,]\d+)?\s*$/.test(c[1]))c[1]='#';return c.join('\t')}
+ return l.replace(/(^|\s)\d{1,2}[.,]\d{1,2}(?=\s|$)/g,'$1#')}).join('\n');
+function payload(c,tipo,grades,com){
+ return {tipo,version:'2026-12-04',fecha:new Date().toISOString(),curso:c.name||'',lectura_ok:c.rows.length>0&&c.ok!==false,
+  regla_redondeo:S.rsub,comentario:com,
+  estructura:c.rows.map(r=>({nombre:r.n,peso:r.w,nivel:r.lv,nota:grades?r.g:(r.g===''?'':'#'),sin_mas_baja:!!r.drop})),
+  reclamo:grades?c.rec:(c.rec===''?'':'#'),
+  texto_pegado:c.raw?(grades?c.raw:mask(c.raw)):''};
+}
+function send(d){
+ if(!REPORT_URL)return Promise.reject(new Error('sin url'));
+ return fetch(REPORT_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(d)});
+}
+let RC=null;const rp=$('rp');
+const rpPrev=()=>{$('rpP').textContent=JSON.stringify(payload(RC,'reporte',$('rpG').checked,$('rpC').value.trim()),null,1)};
+function openRep(c){RC=c;$('rpC').value='';$('rpG').checked=false;$('rpS').disabled=false;
+ $('rpM').textContent=REPORT_URL?'':'El envío todavía no está configurado en este archivo.';rpPrev();
+ try{rp.showModal()}catch(e){rp.setAttribute('open','')}}
+$('rpC').oninput=rpPrev;$('rpG').onchange=rpPrev;
+$('rpX').onclick=()=>rp.close();
+$('rpS').onclick=()=>{if(!REPORT_URL){$('rpM').textContent='El envío todavía no está configurado en este archivo.';return}
+ $('rpS').disabled=true;$('rpM').textContent='Enviando…';
+ send(payload(RC,'reporte',$('rpG').checked,$('rpC').value.trim())).then(()=>{$('rpM').textContent='¡Gracias! Reporte enviado.';setTimeout(()=>rp.close(),1400)})
+  .catch(()=>{$('rpM').textContent='No se pudo enviar. Revisa tu conexión e inténtalo de nuevo.';$('rpS').disabled=false})};
+$('auto').checked=!!S.auto;$('auto').onchange=e=>{S.auto=e.target.checked;save()};
+if(!S.courses.length)$('impBox').open=true;
+render();
+}
+</script>
+</body>
+</html>
